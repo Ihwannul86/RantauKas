@@ -9,8 +9,11 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_helper.dart';
 import '../../../models/cycle_summary_model.dart';
+import '../../../models/user_profile_model.dart';
 import '../../../services/share_report_service.dart';
 import '../../dashboard/providers/dashboard_providers.dart';
+import '../../settings/presentation/widgets/user_avatar_button.dart';
+import '../../settings/providers/profile_providers.dart';
 import '../../transactions/providers/transaction_providers.dart';
 
 enum _ShareAttachmentMode { pdf, excel, both }
@@ -39,13 +42,31 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
     return '$offset Siklus Berikutnya';
   }
 
+  String _resolveUsername() {
+    final user = ref.read(currentUserProvider);
+    final profile = ref.read(userProfileProvider).asData?.value;
+    if (profile != null && profile.username.trim().isNotEmpty) {
+      return profile.username.trim();
+    }
+    return UserProfileModel.fallback(
+      userId: user?.id ?? '',
+      email: user?.email,
+      metadataUsername: user?.userMetadata?['username']?.toString(),
+    ).username;
+  }
+
   Future<void> _handleExportExcel(CycleSummaryModel summary) async {
     setState(() => _isExportingExcel = true);
     try {
       final email = ref.read(currentUserProvider)?.email;
+      final username = _resolveUsername();
       final file = await ref
           .read(exportExcelServiceProvider)
-          .generateMonthlyExcel(summary: summary, userEmail: email);
+          .generateMonthlyExcel(
+            summary: summary,
+            username: username,
+            userEmail: email,
+          );
 
       final copiedToDownload = await ref
           .read(shareReportServiceProvider)
@@ -70,7 +91,6 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
 
       _showExportSuccessSnackBar(
         file: targetFile,
-        summary: summary,
         savedInDownloads: copiedToDownload != null,
       );
     } catch (e) {
@@ -87,9 +107,14 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
     setState(() => _isExportingPdf = true);
     try {
       final email = ref.read(currentUserProvider)?.email;
+      final username = _resolveUsername();
       final file = await ref
           .read(exportPdfServiceProvider)
-          .generateMonthlyPdf(summary: summary, userEmail: email);
+          .generateMonthlyPdf(
+            summary: summary,
+            username: username,
+            userEmail: email,
+          );
 
       final copiedToDownload = await ref
           .read(shareReportServiceProvider)
@@ -114,7 +139,6 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
 
       _showExportSuccessSnackBar(
         file: targetFile,
-        summary: summary,
         savedInDownloads: copiedToDownload != null,
       );
     } catch (e) {
@@ -131,13 +155,18 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
     setState(() => _isSharing = true);
     try {
       final email = ref.read(currentUserProvider)?.email;
+      final username = _resolveUsername();
       final filesToShare = <File>[];
 
       if (_attachmentMode == _ShareAttachmentMode.pdf ||
           _attachmentMode == _ShareAttachmentMode.both) {
         final pdfFile = await ref
             .read(exportPdfServiceProvider)
-            .generateMonthlyPdf(summary: summary, userEmail: email);
+            .generateMonthlyPdf(
+              summary: summary,
+              username: username,
+              userEmail: email,
+            );
         filesToShare.add(pdfFile);
       }
 
@@ -145,13 +174,18 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
           _attachmentMode == _ShareAttachmentMode.both) {
         final excelFile = await ref
             .read(exportExcelServiceProvider)
-            .generateMonthlyExcel(summary: summary, userEmail: email);
+            .generateMonthlyExcel(
+              summary: summary,
+              username: username,
+              userEmail: email,
+            );
         filesToShare.add(excelFile);
       }
 
       await ref.read(shareReportServiceProvider).shareReportFiles(
             files: filesToShare,
             summary: summary,
+            username: username,
           );
     } catch (e) {
       if (!mounted) return;
@@ -165,7 +199,6 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
 
   void _showExportSuccessSnackBar({
     required File file,
-    required CycleSummaryModel summary,
     required bool savedInDownloads,
   }) {
     final fileName = p.basename(file.path);
@@ -203,6 +236,14 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
     final offset = ref.watch(historyMonthOffsetProvider);
     final period = ref.watch(selectedHistoryCyclePeriodProvider);
     final summaryAsync = ref.watch(selectedHistorySummaryProvider);
+    final user = ref.watch(currentUserProvider);
+    final profile = ref.watch(userProfileProvider).asData?.value;
+    final activeUsername = profile?.username ??
+        UserProfileModel.fallback(
+          userId: user?.id ?? '',
+          email: user?.email,
+          metadataUsername: user?.userMetadata?['username']?.toString(),
+        ).username;
 
     return Scaffold(
       appBar: AppBar(
@@ -216,6 +257,7 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
               icon: const Icon(Icons.today_rounded, size: 18),
               label: const Text('Siklus Ini'),
             ),
+          const ReadOnlyProfileAppBarAvatar(),
           const SizedBox(width: 4),
         ],
       ),
@@ -250,8 +292,10 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
           ),
         ),
         data: (summary) {
-          final previewMessage =
-              ShareReportService.buildWhatsAppSummaryText(summary);
+          final previewMessage = ShareReportService.buildWhatsAppSummaryText(
+            summary,
+            username: activeUsername,
+          );
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
@@ -286,6 +330,7 @@ class _ReportsExportPageState extends ConsumerState<ReportsExportPage> {
                     ref.read(shareReportServiceProvider).shareReportFiles(
                           files: [_lastGeneratedFile!],
                           summary: summary,
+                          username: activeUsername,
                         );
                   },
                 ),

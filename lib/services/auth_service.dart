@@ -29,12 +29,24 @@ class AuthService {
   Future<AuthResponse> signUpWithEmail({
     required String email,
     required String password,
+    required String username,
   }) async {
     try {
       return await _client.auth.signUp(
         email: email.trim(),
         password: password,
+        data: {
+          'username': username.trim(),
+        },
       );
+    } catch (e) {
+      throw AuthFailure(mapAuthError(e));
+    }
+  }
+
+  Future<void> sendPasswordResetEmail({required String email}) async {
+    try {
+      await _client.auth.resetPasswordForEmail(email.trim());
     } catch (e) {
       throw AuthFailure(mapAuthError(e));
     }

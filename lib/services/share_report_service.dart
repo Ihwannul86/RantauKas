@@ -9,9 +9,17 @@ import '../models/cycle_summary_model.dart';
 
 class ShareReportService {
   /// Menyusun teks ringkasan otomatis berbahasa Indonesia yang sopan untuk WhatsApp orang tua.
-  static String buildWhatsAppSummaryText(CycleSummaryModel summary) {
+  static String buildWhatsAppSummaryText(
+    CycleSummaryModel summary, {
+    String? username,
+  }) {
+    final cleanName = username?.trim() ?? '';
+    final greetingLine = cleanName.isNotEmpty
+        ? 'Halo Ayah/Ibu, berikut rekap laporan keuangan bulanan RantauKas dari $cleanName:'
+        : 'Halo Ayah/Ibu, berikut rekap laporan keuangan bulanan RantauKas saya:';
+
     final lines = <String>[
-      'Halo Ayah/Ibu, berikut rekap laporan keuangan bulanan RantauKas saya:',
+      greetingLine,
       '',
       'Periode Siklus: ${summary.period.formattedRange}',
       'Total Pemasukan: ${CurrencyFormatter.format(summary.totalIncome)} (${summary.remittanceCount}x kiriman)',
@@ -42,6 +50,7 @@ class ShareReportService {
   Future<ShareResult> shareReportFiles({
     required List<File> files,
     required CycleSummaryModel summary,
+    String? username,
   }) async {
     final xFiles = files.map((file) {
       final ext = p.extension(file.path).toLowerCase();
@@ -54,11 +63,16 @@ class ShareReportService {
       return XFile(file.path, mimeType: mime);
     }).toList();
 
+    final cleanName = username?.trim() ?? '';
+    final subjectPrefix = cleanName.isNotEmpty
+        ? 'Laporan Keuangan RantauKas - $cleanName'
+        : 'Laporan Keuangan RantauKas';
+
     return SharePlus.instance.share(
       ShareParams(
         files: xFiles,
-        text: buildWhatsAppSummaryText(summary),
-        subject: 'Laporan Keuangan RantauKas (${summary.period.formattedRange})',
+        text: buildWhatsAppSummaryText(summary, username: username),
+        subject: '$subjectPrefix (${summary.period.formattedRange})',
       ),
     );
   }

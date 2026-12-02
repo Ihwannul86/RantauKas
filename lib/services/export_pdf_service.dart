@@ -10,6 +10,7 @@ import '../core/constants/transaction_categories.dart';
 import '../core/utils/currency_formatter.dart';
 import '../core/utils/date_formatter.dart';
 import '../models/cycle_summary_model.dart';
+import 'export_excel_service.dart';
 
 class ExportPdfService {
   static const PdfColor _tealPrimary = PdfColor.fromInt(0xFF0F766E);
@@ -23,19 +24,22 @@ class ExportPdfService {
   /// Membuat berkas PDF laporan keuangan 1 bulan yang rapi untuk dibaca orang tua.
   Future<File> generateMonthlyPdf({
     required CycleSummaryModel summary,
+    String? username,
     String? userEmail,
     Directory? outputDirectory,
   }) async {
     final bytes = await buildMonthlyPdfBytes(
       summary: summary,
+      username: username,
       userEmail: userEmail,
     );
 
     final dir = outputDirectory ?? await getApplicationDocumentsDirectory();
-    final safePeriod = summary.period.formattedRange
-        .replaceAll(' ', '')
-        .replaceAll('-', '_');
-    final fileName = 'Laporan_RantauKas_$safePeriod.pdf';
+    final fileName = ExportExcelService.buildReportFileName(
+      summary: summary,
+      username: username,
+      extension: 'pdf',
+    );
     final file = File(p.join(dir.path, fileName));
     await file.writeAsBytes(bytes, flush: true);
     return file;
@@ -44,11 +48,12 @@ class ExportPdfService {
   /// Menghasilkan bytes dokumen PDF A4.
   Future<Uint8List> buildMonthlyPdfBytes({
     required CycleSummaryModel summary,
+    String? username,
     String? userEmail,
   }) async {
     final doc = pw.Document(
       title: 'Laporan Bulanan RantauKas (${summary.period.formattedRange})',
-      author: userEmail ?? 'RantauKas',
+      author: username ?? userEmail ?? 'RantauKas',
     );
 
     final chronological = [...summary.transactions]..sort((a, b) {
@@ -69,7 +74,9 @@ class ExportPdfService {
           margin: const pw.EdgeInsets.only(top: 12),
           padding: const pw.EdgeInsets.only(top: 8),
           decoration: const pw.BoxDecoration(
-            border: pw.Border(top: pw.BorderSide(color: _slateBorder, width: 0.6)),
+            border: pw.Border(
+              top: pw.BorderSide(color: _slateBorder, width: 0.6),
+            ),
           ),
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -125,26 +132,37 @@ class ExportPdfService {
                       'Periode: ${_sanitizeAscii(summary.period.formattedRange)}',
                       style: pw.TextStyle(
                         color: PdfColors.white,
-                        fontSize: 10,
+                        fontSize: 9.5,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
+                    if (username != null && username.trim().isNotEmpty) ...[
+                      pw.SizedBox(height: 3),
+                      pw.Text(
+                        _sanitizeAscii(username.trim()),
+                        style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 11,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    ],
                     if (userEmail != null && userEmail.trim().isNotEmpty) ...[
-                      pw.SizedBox(height: 2),
+                      pw.SizedBox(height: 1.5),
                       pw.Text(
                         _sanitizeAscii(userEmail),
                         style: const pw.TextStyle(
                           color: PdfColors.white,
-                          fontSize: 8.5,
+                          fontSize: 8.2,
                         ),
                       ),
                     ],
-                    pw.SizedBox(height: 2),
+                    pw.SizedBox(height: 3),
                     pw.Text(
                       'Dicetak: ${_sanitizeAscii(DateFormatter.formatShort(DateTime.now()))}',
                       style: const pw.TextStyle(
                         color: PdfColors.white,
-                        fontSize: 8.5,
+                        fontSize: 8,
                       ),
                     ),
                   ],
@@ -372,11 +390,13 @@ class ExportPdfService {
     );
   }
 
-  /// Menjaga teks tetap aman pada font standar Helvetica PDF (menghindari emoji/karakter di luar Latin-1).
+  /// Menjaga teks tetap aman pada font standar Helvetica PDF.
   static String _sanitizeAscii(String input) {
     final buffer = StringBuffer();
     for (final rune in input.runes) {
-      if (rune >= 32 && rune <= 255) {
+      if (rune == 0x00A0 || rune == 0x202F) {
+        buffer.write(' ');
+      } else if (rune >= 32 && rune <= 255) {
         buffer.writeCharCode(rune);
       } else if (rune == 0x2013 || rune == 0x2014) {
         buffer.write('-');

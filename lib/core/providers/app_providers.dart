@@ -7,6 +7,7 @@ import '../../services/auth_service.dart';
 import '../../services/export_excel_service.dart';
 import '../../services/export_pdf_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/profile_service.dart';
 import '../../services/receipt_storage_service.dart';
 import '../../services/settings_service.dart';
 import '../../services/share_report_service.dart';
@@ -20,6 +21,10 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
 
 final authServiceProvider = Provider<AuthService>((ref) {
   return AuthService();
+});
+
+final profileServiceProvider = Provider<ProfileService>((ref) {
+  return ProfileService();
 });
 
 final receiptStorageServiceProvider = Provider<ReceiptStorageService>((ref) {

@@ -10,6 +10,9 @@ import '../../../core/utils/cycle_helper.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../models/cycle_summary_model.dart';
 import '../../../models/transaction_model.dart';
+import '../../../models/user_profile_model.dart';
+import '../../settings/presentation/widgets/user_avatar_button.dart';
+import '../../settings/providers/profile_providers.dart';
 import '../../settings/providers/settings_providers.dart';
 import '../../transactions/presentation/transaction_form_page.dart';
 import '../../transactions/presentation/widgets/transaction_card.dart';
@@ -28,6 +31,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
 
   Future<void> _refreshAll() async {
     await Future.wait([
+      ref.read(userProfileProvider.notifier).refresh(),
       ref.read(userSettingsProvider.notifier).refresh(),
       ref.read(transactionsProvider.notifier).refresh(),
     ]);
@@ -60,13 +64,25 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     final isDark = theme.brightness == Brightness.dark;
     final period = ref.watch(activeCyclePeriodProvider);
     final summaryAsync = ref.watch(activeCycleSummaryProvider);
+    final user = ref.watch(currentUserProvider);
+    final profile = ref.watch(userProfileProvider).asData?.value;
+    final greetingName = profile?.username ??
+        UserProfileModel.fallback(
+          userId: user?.id ?? '',
+          email: user?.email,
+          metadataUsername: user?.userMetadata?['username']?.toString(),
+        ).username;
 
     return Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('RantauKas'),
+            Text(
+              'Halo, $greetingName',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             Text(
               'Siklus: ${period.formattedRange}',
               style: theme.textTheme.labelMedium?.copyWith(
@@ -86,6 +102,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
             ),
           ),
+          const ReadOnlyProfileAppBarAvatar(),
           const SizedBox(width: 4),
         ],
       ),

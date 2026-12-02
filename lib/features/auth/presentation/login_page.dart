@@ -53,6 +53,124 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
+  Future<void> _showForgotPasswordDialog() async {
+    FocusScope.of(context).unfocus();
+    final resetEmailController = TextEditingController(
+      text: _emailController.text.trim(),
+    );
+    final dialogFormKey = GlobalKey<FormState>();
+    bool isSending = false;
+
+    final sentToEmail = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: const Text('Lupa Kata Sandi?'),
+              content: Form(
+                key: dialogFormKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Masukkan alamat email akun Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi.',
+                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                            color:
+                                Theme.of(ctx).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: resetEmailController,
+                      keyboardType: TextInputType.emailAddress,
+                      autofocus: resetEmailController.text.isEmpty,
+                      decoration: const InputDecoration(
+                        labelText: 'Alamat Email',
+                        hintText: 'nama@email.com',
+                        prefixIcon: Icon(Icons.email_outlined),
+                      ),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) {
+                          return 'Alamat email wajib diisi.';
+                        }
+                        if (!text.contains('@') || !text.contains('.')) {
+                          return 'Masukkan format email yang benar.';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed:
+                      isSending ? null : () => Navigator.of(ctx).pop(),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(120, 42),
+                  ),
+                  onPressed: isSending
+                      ? null
+                      : () async {
+                          if (!dialogFormKey.currentState!.validate()) return;
+                          setDialogState(() => isSending = true);
+                          try {
+                            final targetEmail =
+                                resetEmailController.text.trim();
+                            await ref
+                                .read(authServiceProvider)
+                                .sendPasswordResetEmail(email: targetEmail);
+                            if (ctx.mounted) {
+                              Navigator.of(ctx).pop(targetEmail);
+                            }
+                          } catch (e) {
+                            setDialogState(() => isSending = false);
+                            if (ctx.mounted) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(AuthService.mapAuthError(e)),
+                                  backgroundColor:
+                                      Theme.of(ctx).colorScheme.error,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                  child: isSending
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2.2),
+                        )
+                      : const Text('Kirim Tautan'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    resetEmailController.dispose();
+
+    if (sentToEmail != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 6),
+          content: Text(
+            'Tautan atur ulang kata sandi telah dikirim ke $sentToEmail. Silakan cek kotak masuk atau folder spam email Anda.',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -175,7 +293,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 24),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed:
+                            _isSubmitting ? null : _showForgotPasswordDialog,
+                        child: const Text('Lupa Password?'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     FilledButton(
                       onPressed: _isSubmitting ? null : _handleLogin,
                       child: _isSubmitting

@@ -13,6 +13,7 @@ class RegisterPage extends ConsumerStatefulWidget {
 
 class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _formKey = GlobalKey<FormState>();
+  final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -23,6 +24,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   @override
   void dispose() {
+    _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -38,6 +40,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       final response = await ref.read(authServiceProvider).signUpWithEmail(
             email: _emailController.text,
             password: _passwordController.text,
+            username: _usernameController.text,
           );
 
       if (!mounted) return;
@@ -104,12 +107,39 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Gunakan email aktif agar catatan keuangan Anda tersimpan aman di awan.',
+                      'Isi nama panggilan atau username Anda agar laporan bulanan ke orang tua lebih jelas.',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 28),
+                    TextFormField(
+                      controller: _usernameController,
+                      textInputAction: TextInputAction.next,
+                      textCapitalization: TextCapitalization.words,
+                      maxLength: 40,
+                      autofillHints: const [AutofillHints.nickname],
+                      decoration: const InputDecoration(
+                        labelText: 'Nama / Username',
+                        hintText: 'Contoh: Budi Santoso',
+                        prefixIcon: Icon(Icons.person_outline_rounded),
+                        counterText: '',
+                      ),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) {
+                          return 'Nama / Username wajib diisi.';
+                        }
+                        if (text.length < 2) {
+                          return 'Nama / Username minimal 2 karakter.';
+                        }
+                        if (text.length > 40) {
+                          return 'Nama / Username maksimal 40 karakter.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,

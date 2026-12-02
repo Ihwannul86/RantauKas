@@ -9,6 +9,7 @@ import '../../../core/utils/cycle_helper.dart';
 import '../../../models/cycle_summary_model.dart';
 import '../../../models/transaction_model.dart';
 import '../../dashboard/providers/dashboard_providers.dart';
+import '../../settings/presentation/widgets/user_avatar_button.dart';
 import '../../transactions/presentation/transaction_form_page.dart';
 import '../../transactions/presentation/widgets/transaction_card.dart';
 import '../../transactions/providers/transaction_providers.dart';
@@ -23,7 +24,15 @@ class HistoryPage extends ConsumerStatefulWidget {
 }
 
 class _HistoryPageState extends ConsumerState<HistoryPage> {
+  final _searchController = TextEditingController();
   _HistoryTypeFilter _typeFilter = _HistoryTypeFilter.all;
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   void _openEditTransaction(TransactionModel tx) {
     Navigator.of(context).push(
@@ -40,6 +49,23 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       return '$monthsAgo Siklus Sebelumnya (Ketuk untuk ke Siklus Ini)';
     }
     return '$offset Siklus Berikutnya (Ketuk untuk ke Siklus Ini)';
+  }
+
+  bool _matchesSearch(TransactionModel tx, String rawQuery) {
+    final query = rawQuery.trim().toLowerCase();
+    if (query.isEmpty) return true;
+
+    final categoryMatch = tx.category.toLowerCase().contains(query);
+    final noteMatch = (tx.note?.toLowerCase() ?? '').contains(query);
+    final formattedAmount = CurrencyFormatter.format(tx.amount).toLowerCase();
+    final plainAmount = tx.amount.toString();
+
+    final queryDigitsOnly = query.replaceAll(RegExp(r'[^0-9]'), '');
+    final numericMatch =
+        formattedAmount.contains(query) ||
+        (queryDigitsOnly.isNotEmpty && plainAmount.contains(queryDigitsOnly));
+
+    return categoryMatch || noteMatch || numericMatch;
   }
 
   @override
@@ -68,6 +94,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             },
             icon: const Icon(Icons.ios_share_rounded),
           ),
+          const ReadOnlyProfileAppBarAvatar(),
           const SizedBox(width: 4),
         ],
       ),
@@ -131,13 +158,14 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
               ),
               data: (summary) {
                 final filtered = summary.transactions.where((tx) {
-                  return switch (_typeFilter) {
+                  final matchesType = switch (_typeFilter) {
                     _HistoryTypeFilter.all => true,
                     _HistoryTypeFilter.income =>
                       tx.type == TransactionType.income,
                     _HistoryTypeFilter.expense =>
                       tx.type == TransactionType.expense,
                   };
+                  return matchesType && _matchesSearch(tx, _searchQuery);
                 }).toList();
 
                 return RefreshIndicator(
@@ -148,6 +176,29 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                     children: [
                       _PeriodRecapCompactCard(summary: summary),
                       const SizedBox(height: 12),
+                      TextField(
+                        controller: _searchController,
+                        textInputAction: TextInputAction.search,
+                        onChanged: (value) {
+                          setState(() => _searchQuery = value);
+                        },
+                        decoration: InputDecoration(
+                          hintText:
+                              'Cari transaksi (catatan, kategori, atau nominal)...',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  tooltip: 'Bersihkan pencarian',
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                  icon: const Icon(Icons.close_rounded),
+                                )
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: Row(
@@ -203,21 +254,27 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                                   borderRadius: BorderRadius.circular(18),
                                 ),
                                 child: Icon(
-                                  Icons.receipt_long_rounded,
+                                  _searchQuery.trim().isNotEmpty
+                                      ? Icons.search_off_rounded
+                                      : Icons.receipt_long_rounded,
                                   size: 32,
                                   color: colorScheme.onPrimaryContainer,
                                 ),
                               ),
                               const SizedBox(height: 14),
                               Text(
-                                'Tidak Ada Transaksi di Periode Ini',
+                                _searchQuery.trim().isNotEmpty
+                                    ? 'Pencarian Tidak Ditemukan'
+                                    : 'Tidak Ada Transaksi di Periode Ini',
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Belum ada catatan transaksi yang cocok pada siklus ${period.formattedRange}.',
+                                _searchQuery.trim().isNotEmpty
+                                    ? 'Tidak ada transaksi yang cocok dengan kata kunci "${_searchController.text.trim()}" pada periode ini.'
+                                    : 'Belum ada catatan transaksi yang cocok pada siklus ${period.formattedRange}.',
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colorScheme.onSurfaceVariant,

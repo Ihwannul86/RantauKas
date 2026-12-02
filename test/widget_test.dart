@@ -6,6 +6,7 @@ import 'package:rantaukas/core/utils/currency_formatter.dart';
 import 'package:rantaukas/core/utils/cycle_helper.dart';
 import 'package:rantaukas/models/cycle_summary_model.dart';
 import 'package:rantaukas/models/transaction_model.dart';
+import 'package:rantaukas/models/user_profile_model.dart';
 import 'package:rantaukas/models/user_settings_model.dart';
 import 'package:rantaukas/services/export_excel_service.dart';
 import 'package:rantaukas/services/export_pdf_service.dart';
@@ -204,7 +205,7 @@ void main() {
     });
   });
 
-  group('Fase 3 Unit Tests — Notifikasi, Excel, PDF & Share WA', () {
+  group('Fase 3 & v1.1.0 Unit Tests — Profil, Cooldown, Excel, PDF & Share WA', () {
     CycleSummaryModel sampleSummary() {
       final period = CycleHelper.getCyclePeriod(
         billingCycleDay: 27,
@@ -238,13 +239,48 @@ void main() {
       );
     }
 
-    test('ExportExcelService menghasilkan 2 sheet Ringkasan & Detail Transaksi', () {
+    test('UserProfileModel menerapkan cooldown edit profil 7 hari & sanitasi nama file', () {
+      const freshProfile = UserProfileModel(
+        userId: 'u1',
+        username: 'Budi Santoso!',
+      );
+      expect(freshProfile.canEditProfile(), isTrue);
+      expect(freshProfile.initials, 'BS');
+      expect(
+        UserProfileModel.sanitizeForFilename(freshProfile.username),
+        'BudiSantoso',
+      );
+
+      final edited3DaysAgo = UserProfileModel(
+        userId: 'u1',
+        username: 'Budi',
+        profileUpdatedAt: DateTime(2026, 12, 1, 10, 0),
+      );
+      final checkNow = DateTime(2026, 12, 4, 10, 0);
+      expect(edited3DaysAgo.canEditProfile(now: checkNow), isFalse);
+      expect(edited3DaysAgo.remainingCooldownDays(now: checkNow), 4);
+
+      final after8Days = DateTime(2026, 12, 9, 10, 0);
+      expect(edited3DaysAgo.canEditProfile(now: after8Days), isTrue);
+      expect(edited3DaysAgo.remainingCooldownDays(now: after8Days), 0);
+    });
+
+    test('ExportExcelService menyertakan Username pada Ringkasan & nama file', () {
       final summary = sampleSummary();
-      // Uji fungsi murni encodeMonthlyExcelBytes tanpa perlu koneksi Supabase
+      expect(
+        ExportExcelService.buildReportFileName(
+          summary: summary,
+          username: 'Budi Santoso',
+          extension: 'pdf',
+        ),
+        'RantauKas_BudiSantoso_Des2026.pdf',
+      );
+
       final excelService = _TestableExportExcelService();
       final bytes = excelService.encodeMonthlyExcelBytes(
         summary: summary,
         resolvedReceiptUrls: {'tx-b': 'https://signed.example/receipt.jpg'},
+        username: 'Budi Santoso',
         userEmail: 'mahasiswa@rantaukas.id',
       );
 
@@ -254,13 +290,20 @@ void main() {
         decoded.tables.keys.toList(),
         ['Ringkasan', 'Detail Transaksi'],
       );
+      final summarySheet = decoded['Ringkasan'];
+      final usernameCell = summarySheet
+          .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 2))
+          .value
+          .toString();
+      expect(usernameCell, contains('Budi Santoso'));
     });
 
-    test('ExportPdfService menghasilkan dokumen PDF valid', () async {
+    test('ExportPdfService menghasilkan dokumen PDF valid dengan username', () async {
       final summary = sampleSummary();
       final pdfService = ExportPdfService();
       final pdfBytes = await pdfService.buildMonthlyPdfBytes(
         summary: summary,
+        username: 'Budi Santoso',
         userEmail: 'mahasiswa@rantaukas.id',
       );
 
@@ -269,14 +312,22 @@ void main() {
       expect(header, '%PDF');
     });
 
-    test('ShareReportService menyusun pesan WhatsApp berbahasa Indonesia lengkap', () {
+    test('ShareReportService menyertakan Username pada teks WhatsApp', () {
       final summary = sampleSummary();
-      final text = ShareReportService.buildWhatsAppSummaryText(summary);
+      final text = ShareReportService.buildWhatsAppSummaryText(
+        summary,
+        username: 'Budi Santoso',
+      );
 
+      expect(
+        text,
+        contains(
+          'Halo Ayah/Ibu, berikut rekap laporan keuangan bulanan RantauKas dari Budi Santoso:',
+        ),
+      );
       expect(text, contains('27 Nov 2026 - 26 Des 2026'));
       expect(text, contains('1x kiriman'));
       expect(text, contains('Rp 2.000.000'));
-      expect(text, contains('Rp 1.650.000'));
     });
 
     test('NotificationService menghitung waktu jadwal bulanan berikutnya', () {

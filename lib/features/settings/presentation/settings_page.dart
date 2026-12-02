@@ -3,8 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/app_providers.dart';
 import '../../../core/utils/cycle_helper.dart';
+import '../../../models/user_profile_model.dart';
 import '../../../models/user_settings_model.dart';
+import '../providers/profile_providers.dart';
 import '../providers/settings_providers.dart';
+import 'edit_profile_page.dart';
+import 'widgets/user_avatar_button.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -18,34 +22,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   int? _draftCycleDay;
   int? _draftReminderHour;
   bool _isSaving = false;
-  bool _isTestingNotification = false;
-
-  Future<void> _handleTestNotification() async {
-    setState(() => _isTestingNotification = true);
-    try {
-      await ref.read(notificationServiceProvider).showTestNotification();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Notifikasi uji coba dikirim! Silakan cek bilah notifikasi HP Anda.',
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal mengirim tes notifikasi: $e'),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isTestingNotification = false);
-      }
-    }
-  }
 
   void _syncDraftIfNeeded(UserSettingsModel settings) {
     if (_syncedUserId != settings.userId) {
@@ -56,6 +32,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
     _draftCycleDay ??= settings.billingCycleDay;
     _draftReminderHour ??= settings.reminderHour;
+  }
+
+  void _openEditProfile({
+    required UserProfileModel profile,
+    required String email,
+  }) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EditProfilePage(
+          profile: profile,
+          email: email,
+        ),
+      ),
+    );
   }
 
   Future<void> _pickCycleDay(int currentDay) async {
@@ -281,8 +271,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final user = ref.watch(currentUserProvider);
+    final profileAsync = ref.watch(userProfileProvider);
     final themeMode = ref.watch(themeModeProvider);
     final settingsAsync = ref.watch(userSettingsProvider);
+
+    final email = user?.email ?? '';
+    final effectiveProfile = profileAsync.asData?.value ??
+        UserProfileModel.fallback(
+          userId: user?.id ?? '',
+          email: email,
+          metadataUsername: user?.userMetadata?['username']?.toString(),
+        );
 
     return Scaffold(
       appBar: AppBar(
@@ -310,6 +309,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ),
                   onPressed: () {
                     ref.read(userSettingsProvider.notifier).refresh();
+                    ref.read(userProfileProvider.notifier).refresh();
                   },
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Muat Ulang'),
@@ -338,18 +338,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundColor: colorScheme.primaryContainer,
-                        child: Text(
-                          (user?.email?.isNotEmpty ?? false)
-                              ? user!.email![0].toUpperCase()
-                              : 'R',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: colorScheme.onPrimaryContainer,
-                          ),
-                        ),
+                      UserProfileAvatar(
+                        profile: effectiveProfile,
+                        fallbackEmail: email,
+                        radius: 26,
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -357,19 +349,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Akun Pengguna Aktif',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
+                              effectiveProfile.username,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              user?.email ?? '-',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
+                              email.isNotEmpty ? email : '-',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Edit Profil',
+                        onPressed: () => _openEditProfile(
+                          profile: effectiveProfile,
+                          email: email,
+                        ),
+                        icon: Icon(
+                          Icons.edit_outlined,
+                          color: colorScheme.primary,
                         ),
                       ),
                     ],
@@ -492,26 +495,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                               : (hasChanges
                                   ? 'Simpan Pengaturan'
                                   : 'Simpan Pengaturan (Tersimpan)'),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: _isTestingNotification
-                            ? null
-                            : _handleTestNotification,
-                        icon: _isTestingNotification
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                ),
-                              )
-                            : const Icon(Icons.notifications_active_outlined),
-                        label: Text(
-                          _isTestingNotification
-                              ? 'Mengirim Notifikasi...'
-                              : 'Tes Notifikasi ke HP',
                         ),
                       ),
                     ],
